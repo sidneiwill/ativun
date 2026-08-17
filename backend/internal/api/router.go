@@ -20,9 +20,10 @@ type resource struct {
 }
 
 var (
-	agencies = resource{table: "agencies", columns: []string{"id", "name"}, generatesUUID: true}
-	units    = resource{table: "units", columns: []string{"id", "name"}, generatesUUID: true}
-	assets   = resource{table: "assets", columns: []string{"id", "id_plate", "agency_id", "unit_id", "person_in_charge_id", "description", "acquisition_date", "condition", "is_active", "created_at", "updated_at"}}
+	agencies       = resource{table: "agencies", columns: []string{"id", "name"}, generatesUUID: true}
+	units          = resource{table: "units", columns: []string{"id", "name"}, generatesUUID: true}
+	assets         = resource{table: "assets", columns: []string{"id", "id_plate", "agency_id", "unit_id", "person_in_charge_id", "description", "acquisition_date", "condition", "is_active", "created_at", "updated_at"}}
+	peopleInCharge = resource{table: "people_in_charge", columns: []string{"id", "name", "email"}}
 )
 
 // NewRouter registers the non-authenticated API routes under /api/v1.
@@ -37,6 +38,7 @@ func NewRouter(db *sql.DB) *gin.Engine {
 	registerCRUD(v1, "/agencies", agencies, db)
 	registerCRUD(v1, "/units", units, db)
 	registerCRUD(v1, "/assets", assets, db)
+	v1.GET("/people-in-charge", list(peopleInCharge, db))
 
 	v1.GET("/agencies/:id/assets", listAssets(db, "agency_id", "id"))
 	v1.GET("/units/:id/assets", listAssets(db, "unit_id", "id"))

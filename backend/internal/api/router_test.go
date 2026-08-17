@@ -24,6 +24,7 @@ func TestRouterRegistersAllNonAuthRoutes(t *testing.T) {
 		"GET /api/v1/agencies", "POST /api/v1/agencies", "GET /api/v1/agencies/:id", "PUT /api/v1/agencies/:id", "PATCH /api/v1/agencies/:id", "DELETE /api/v1/agencies/:id",
 		"GET /api/v1/units", "POST /api/v1/units", "GET /api/v1/units/:id", "PUT /api/v1/units/:id", "PATCH /api/v1/units/:id", "DELETE /api/v1/units/:id",
 		"GET /api/v1/assets", "POST /api/v1/assets", "GET /api/v1/assets/:id", "PUT /api/v1/assets/:id", "PATCH /api/v1/assets/:id", "DELETE /api/v1/assets/:id",
+		"GET /api/v1/people-in-charge",
 		"GET /api/v1/agencies/:id/units",
 		"GET /api/v1/agencies/:id/assets", "GET /api/v1/units/:id/assets", "GET /api/v1/assets/inactive", "GET /api/v1/assets/active",
 		"GET /api/v1/reports/assets/summary", "GET /api/v1/reports/assets/by-agency", "GET /api/v1/reports/assets/by-condition", "GET /api/v1/reports/assets/by-unit", "GET /api/v1/reports/assets/by-person-in-charge", "GET /api/v1/reports/assets/acquisitions",
@@ -44,6 +45,31 @@ func TestRouterRegistersAllNonAuthRoutes(t *testing.T) {
 		if routes[route] {
 			t.Errorf("removed route is still registered: %s", route)
 		}
+	}
+}
+
+func TestListPeopleInCharge(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT id, name, email FROM people_in_charge ORDER BY id")).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "email"}).
+			AddRow("9ac28a0f-92d2-4dcf-b20a-d6c78377b6dc", "Ana Souza", "ana@example.com"))
+
+	response := httptest.NewRecorder()
+	NewRouter(db).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/people-in-charge", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("unexpected status: %d %s", response.Code, response.Body.String())
+	}
+	if response.Body.String() != `[{"email":"ana@example.com","id":"9ac28a0f-92d2-4dcf-b20a-d6c78377b6dc","name":"Ana Souza"}]` {
+		t.Fatalf("unexpected response: %s", response.Body.String())
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
 	}
 }
 
