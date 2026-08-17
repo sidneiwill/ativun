@@ -3,10 +3,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { patrimonyApi } from './api'
 
 const sections = [
-  { key: 'orgaos', endpoint: 'agencies', label: 'Órgãos', code: 'ORG', description: 'Entidades gestoras do patrimônio.', editable: true },
-  { key: 'unidades', endpoint: 'units', label: 'Unidades', code: 'UND', description: 'Pontos operacionais cadastrados.', editable: true },
-  { key: 'bens', endpoint: 'assets', label: 'Bens', code: 'BEM', description: 'Acervo patrimonial cadastrado na base.', editable: false },
-  { key: 'responsaveis', endpoint: 'people-in-charge', label: 'Responsáveis', code: 'RSP', description: 'Pessoas vinculadas à guarda de bens.', editable: false },
+  { key: 'orgaos', endpoint: 'agencies', label: 'Órgãos', singular: 'Órgão', code: 'ORG', description: 'Entidades gestoras do patrimônio.', editable: true },
+  { key: 'unidades', endpoint: 'units', label: 'Unidades', singular: 'Unidade', code: 'UND', description: 'Pontos operacionais cadastrados.', editable: true },
+  { key: 'bens', endpoint: 'assets', label: 'Bens', singular: 'Bem', code: 'BEM', description: 'Acervo patrimonial cadastrado na base.', editable: false },
+  { key: 'responsaveis', endpoint: 'people-in-charge', label: 'Responsáveis', singular: 'Responsável', code: 'RSP', description: 'Pessoas vinculadas à guarda de bens.', editable: false, creatable: true },
 ]
 
 const activeKey = ref('orgaos')
@@ -14,15 +14,15 @@ const records = reactive({ orgaos: [], unidades: [], bens: [], responsaveis: [] 
 const loading = reactive({ orgaos: false, unidades: false, bens: false, responsaveis: false })
 const error = ref('')
 const notice = ref('')
-const form = reactive({ name: '' })
+const form = reactive({ name: '', email: '' })
 const editingId = ref(null)
 const formInput = ref(null)
 const currentUser = { name: 'Marina Alves', initials: 'MA' }
 
 const active = computed(() => sections.find((section) => section.key === activeKey.value))
 const activeRecords = computed(() => records[activeKey.value])
-const totalRecords = computed(() => sections.reduce((total, section) => total + records[section.key].length, 0))
 const isEditing = computed(() => editingId.value !== null)
+const canUseForm = computed(() => active.value.editable || active.value.creatable)
 
 function labelFor(key) {
   return sections.find((section) => section.key === key).label
@@ -70,16 +70,18 @@ function beginEdit(record) {
   if (!active.value.editable) return
   editingId.value = record.id
   form.name = record.name
+  form.email = record.email || ''
   requestAnimationFrame(() => formInput.value?.focus())
 }
 
 function cancelEdit() {
   editingId.value = null
   form.name = ''
+  form.email = ''
 }
 
 async function save() {
-  if (!active.value.editable) return
+  if (!canUseForm.value) return
   const name = form.name.trim()
   if (!name) {
     error.value = 'Informe um nome antes de salvar.'
@@ -87,14 +89,24 @@ async function save() {
     return
   }
 
+  const payload = { name }
+  if (active.value.key === 'responsaveis') {
+    const email = form.email.trim()
+    if (!email) {
+      error.value = 'Informe o e-mail do responsável.'
+      return
+    }
+    payload.email = email
+  }
+
   error.value = ''
   try {
     if (isEditing.value) {
-      await patrimonyApi.update(active.value.endpoint, editingId.value, { name })
-      showNotice(`${active.value.label.slice(0, -1)} atualizado com sucesso.`)
+      await patrimonyApi.update(active.value.endpoint, editingId.value, payload)
+      showNotice(`${active.value.singular} atualizado com sucesso.`)
     } else {
-      await patrimonyApi.create(active.value.endpoint, { name })
-      showNotice(`${active.value.label.slice(0, -1)} cadastrado com sucesso.`)
+      await patrimonyApi.create(active.value.endpoint, payload)
+      showNotice(`${active.value.singular} cadastrado com sucesso.`)
     }
     cancelEdit()
     await load(activeKey.value)
@@ -109,7 +121,7 @@ async function destroy(record) {
   error.value = ''
   try {
     await patrimonyApi.remove(active.value.endpoint, record.id)
-    showNotice(`${active.value.label.slice(0, -1)} removido.`)
+    showNotice(`${active.value.singular} removido.`)
     await load(activeKey.value)
   } catch (cause) {
     error.value = `Não foi possível remover: ${cause.message}`
@@ -164,20 +176,10 @@ onMounted(loadAll)
 
     <main id="workspace" class="workspace">
       <header class="masthead">
-        <div>
-          <p class="eyebrow">Painel de cadastros · 01</p>
-          <h1>Controle a base.<br /><em>Movimente o patrimônio.</em></h1>
-        </div>
         <button class="refresh-button" :disabled="Object.values(loading).some(Boolean)" @click="loadAll">
           <span aria-hidden="true">↻</span> Atualizar dados
         </button>
       </header>
-
-      <section class="metric-rail" aria-label="Resumo dos cadastros">
-        <article><span>Total registrado</span><strong>{{ String(totalRecords).padStart(2, '0') }}</strong><i>ENTIDADES</i></article>
-        <article><span>Em foco</span><strong>{{ String(activeRecords.length).padStart(2, '0') }}</strong><i>{{ active.code }}</i></article>
-        <article class="signal"><span>Sistema</span><strong>ON</strong><i>API / 8080</i></article>
-      </section>
 
       <p v-if="error" class="message error" role="alert">{{ error }}</p>
       <p v-if="notice" class="message success" role="status">{{ notice }}</p>
@@ -190,7 +192,7 @@ onMounted(loadAll)
           </div>
 
           <div v-if="loading[active.key]" class="state-card" aria-live="polite">Consultando registros…</div>
-          <div v-else-if="activeRecords.length === 0" class="state-card empty"><strong>Nenhum registro.</strong><span>{{ active.editable ? 'Use o formulário ao lado para iniciar esta base.' : 'A API ainda não retornou itens para esta visualização.' }}</span></div>
+          <div v-else-if="activeRecords.length === 0" class="state-card empty"><strong>Nenhum registro.</strong><span>{{ canUseForm ? 'Use o formulário ao lado para iniciar esta base.' : 'A API ainda não retornou itens para esta visualização.' }}</span></div>
           <ul v-else class="record-list">
             <li v-for="(record, index) in activeRecords" :key="record.id" class="record-row">
               <span class="row-index">{{ String(index + 1).padStart(2, '0') }}</span>
@@ -204,16 +206,20 @@ onMounted(loadAll)
           </ul>
         </section>
 
-        <aside v-if="active.editable" class="form-panel" aria-labelledby="form-title">
+        <aside v-if="canUseForm" class="form-panel" aria-labelledby="form-title">
           <p class="eyebrow">{{ isEditing ? 'EDIÇÃO' : 'NOVO REGISTRO' }}</p>
-          <h2 id="form-title">{{ isEditing ? `Editar ${active.label.slice(0, -1)}` : `Cadastrar ${active.label.slice(0, -1)}` }}</h2>
+          <h2 id="form-title">{{ isEditing ? `Editar ${active.singular}` : `Cadastrar ${active.singular}` }}</h2>
           <p>{{ active.description }}</p>
           <form @submit.prevent="save">
             <label for="name">Nome</label>
             <input id="name" ref="formInput" v-model="form.name" maxlength="255" autocomplete="off" placeholder="Ex.: Secretaria de Administração" />
+            <template v-if="active.key === 'responsaveis'">
+              <label for="email">E-mail</label>
+              <input id="email" v-model="form.email" type="email" maxlength="255" autocomplete="email" placeholder="nome@orgao.gov.br" />
+            </template>
             <div class="form-actions">
               <button v-if="isEditing" type="button" class="secondary" @click="cancelEdit">Cancelar</button>
-              <button type="submit" class="primary">{{ isEditing ? 'Salvar alteração' : 'Adicionar registro' }} <span>→</span></button>
+              <button type="submit" class="primary">{{ isEditing ? 'Salvar alteração' : `Adicionar ${active.singular}` }} <span>→</span></button>
             </div>
           </form>
           <div class="form-note"><span>!</span> Alterações são enviadas diretamente para a API local.</div>
