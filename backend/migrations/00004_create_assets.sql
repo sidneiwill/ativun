@@ -5,7 +5,7 @@ CREATE TABLE assets (
     id_plate VARCHAR(255) NOT NULL,
     agency_id UUID NOT NULL,
     unit_id UUID NOT NULL,
-    person_in_charge_id UUID NOT NULL,
+    person_in_charge_id UUID,
     description VARCHAR(255) NOT NULL,
     acquisition_date DATE,
     condition VARCHAR(255) NOT NULL

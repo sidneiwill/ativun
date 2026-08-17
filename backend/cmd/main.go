@@ -3,12 +3,10 @@ package main
 import (
 	"errors"
 	"log"
-	"net/http"
 	"os"
 
-	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
-	"sidneiwill.dev/ativun/backend/internal/assets"
+	"sidneiwill.dev/ativun/backend/internal/api"
 	"sidneiwill.dev/ativun/backend/internal/database"
 )
 
@@ -23,14 +21,7 @@ func main() {
 	}
 	defer db.Close()
 
-	r := gin.Default()
-
-	r.GET("/ping", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"message": "pong",
-		})
-	})
-	r.GET("/assets", assets.List(db))
+	r := api.NewRouter(db)
 
 	port := os.Getenv("PORT")
 	if port == "" {

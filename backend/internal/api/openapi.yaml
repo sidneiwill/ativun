@@ -1,0 +1,113 @@
+openapi: 3.1.0
+info:
+  title: Ativun API
+  version: 1.0.0
+  description: API do Sistema de Gestão Patrimonial. Autenticação será adicionada futuramente.
+servers:
+  - url: /api/v1
+tags:
+  - name: Saúde
+    description: Monitoramento da disponibilidade da API.
+  - name: Órgãos
+  - name: Unidades
+  - name: Bens
+  - name: Relatórios
+paths:
+  /health:
+    get:
+      tags: [Saúde]
+      summary: Verifica a saúde da API
+      responses:
+        '200': { description: API disponível }
+  /agencies:
+    $ref: '#/components/pathItems/agenciesCollection'
+  /agencies/{id}:
+    $ref: '#/components/pathItems/agenciesItem'
+  /units:
+    $ref: '#/components/pathItems/unitsCollection'
+  /units/{id}:
+    $ref: '#/components/pathItems/unitsItem'
+  /assets:
+    $ref: '#/components/pathItems/assetsCollection'
+  /assets/{id}:
+    $ref: '#/components/pathItems/assetsItem'
+  /agencies/{id}/assets:
+    $ref: '#/components/pathItems/agencyAssets'
+  /units/{id}/assets:
+    $ref: '#/components/pathItems/unitAssets'
+  /assets/inactive:
+    $ref: '#/components/pathItems/assetList'
+  /assets/active:
+    $ref: '#/components/pathItems/assetList'
+  /agencies/{id}/units:
+    $ref: '#/components/pathItems/unavailableRelationship'
+  /reports/assets/summary:
+    $ref: '#/components/pathItems/summary'
+  /reports/assets/by-agency:
+    $ref: '#/components/pathItems/grouped'
+  /reports/assets/by-condition:
+    $ref: '#/components/pathItems/grouped'
+  /reports/assets/by-unit:
+    $ref: '#/components/pathItems/grouped'
+  /reports/assets/by-person-in-charge:
+    $ref: '#/components/pathItems/grouped'
+  /reports/assets/acquisitions:
+    $ref: '#/components/pathItems/acquisitions'
+components:
+  schemas:
+    Agency: { type: object, properties: { id: { type: string, format: uuid, readOnly: true }, name: { type: string } }, required: [name] }
+    Unit: { type: object, properties: { id: { type: string, format: uuid, readOnly: true }, name: { type: string } } }
+    Asset:
+      type: object
+      properties:
+        id: { type: integer, format: int64, readOnly: true }
+        id_plate: { type: string }
+        agency_id: { type: string, format: uuid }
+        unit_id: { type: string, format: uuid }
+        person_in_charge_id: { type: string, format: uuid }
+        description: { type: string }
+        acquisition_date: { type: [string, 'null'], format: date }
+        condition: { type: string, enum: [excellent, good, fair, poor, very_poor, out_of_service] }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+      required: [id_plate, agency_id, unit_id, person_in_charge_id, description, condition]
+    Error: { type: object, properties: { error: { type: string } }, required: [error] }
+    Group: { type: object, properties: { chave: {}, total: { type: integer } } }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+  responses:
+    AssetList: { description: Lista de bens, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Asset' } } } } }
+  pathItems:
+    agenciesCollection:
+      get: { tags: [Órgãos], summary: Lista órgãos, responses: { '200': { description: Lista de órgãos } } }
+      post: { tags: [Órgãos], summary: Cria órgão, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Agency' } } } }, responses: { '201': { description: Criado } } }
+    unitsCollection:
+      get: { tags: [Unidades], summary: Lista unidades, responses: { '200': { description: Lista de unidades } } }
+      post: { tags: [Unidades], summary: Cria unidade, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Unit' } } } }, responses: { '201': { description: Criada } } }
+    assetsCollection:
+      get:
+        tags: [Bens]
+        summary: Lista bens
+        parameters:
+          - { name: agency_id, in: query, schema: { type: string, format: uuid } }
+          - { name: unit_id, in: query, schema: { type: string, format: uuid } }
+          - { name: person_in_charge_id, in: query, schema: { type: string, format: uuid } }
+          - { name: condition, in: query, schema: { type: string } }
+          - { name: inactive, in: query, schema: { type: boolean } }
+          - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+          - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+          - { name: sort, in: query, schema: { type: string, enum: [id, placa, nome, estado, data_aquisicao] } }
+          - { name: order, in: query, schema: { type: string, enum: [asc, desc] } }
+        responses: { '200': { $ref: '#/components/responses/AssetList' } }
+      post: { tags: [Bens], summary: Cria bem, requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Asset' } } } }, responses: { '201': { description: Criado } } }
+    agenciesItem: { get: { tags: [Órgãos], summary: Busca órgão, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Órgão }, '404': { description: Não encontrado } } }, put: { tags: [Órgãos], summary: Atualiza órgão, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Atualizado } } }, patch: { tags: [Órgãos], summary: Atualiza parcialmente órgão, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Atualizado } } }, delete: { tags: [Órgãos], summary: Remove órgão, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '204': { description: Removido } } } }
+    unitsItem: { get: { tags: [Unidades], summary: Busca unidade, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Unidade } } }, put: { tags: [Unidades], summary: Atualiza unidade, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Atualizada } } }, patch: { tags: [Unidades], summary: Atualiza parcialmente unidade, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Atualizada } } }, delete: { tags: [Unidades], summary: Remove unidade, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '204': { description: Removida } } } }
+    assetsItem: { get: { tags: [Bens], summary: Busca bem, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Bem } } }, put: { tags: [Bens], summary: Atualiza bem, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Atualizado } } }, patch: { tags: [Bens], summary: Atualiza parcialmente bem, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: Atualizado } } }, delete: { tags: [Bens], summary: Remove bem, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '204': { description: Removido } } } }
+    assetList: { get: { tags: [Bens], summary: Lista bens, responses: { '200': { $ref: '#/components/responses/AssetList' } } } }
+    agencyAssets: { get: { tags: [Bens], summary: Lista bens por órgão, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { $ref: '#/components/responses/AssetList' } } } }
+    unitAssets: { get: { tags: [Bens], summary: Lista bens por unidade, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { $ref: '#/components/responses/AssetList' } } } }
+    unavailableRelationship: { get: { tags: [Órgãos], summary: Relação indisponível no schema atual, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '501': { description: Relação não representada no banco } } } }
+    summary: { get: { tags: [Relatórios], summary: Resumo de bens, responses: { '200': { description: Totais de bens } } } }
+    grouped: { get: { tags: [Relatórios], summary: Bens agrupados, responses: { '200': { description: Agrupamento, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Group' } } } } } } } }
+    acquisitions: { get: { tags: [Relatórios], summary: Bens por data de aquisição, responses: { '200': { description: Agrupamento por data } } } }
