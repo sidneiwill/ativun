@@ -73,6 +73,37 @@ func TestListPeopleInCharge(t *testing.T) {
 	}
 }
 
+func TestListAssetsPaginatesWithLimitAndOffset(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	query := "SELECT id, id_plate, agency_id, unit_id, person_in_charge_id, description, acquisition_date, condition, is_active, created_at, updated_at FROM assets ORDER BY id ASC LIMIT $1 OFFSET $2"
+	mock.ExpectQuery(regexp.QuoteMeta(query)).WithArgs(10, 20).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "id_plate", "agency_id", "unit_id", "person_in_charge_id", "description", "acquisition_date", "condition", "is_active", "created_at", "updated_at"}))
+
+	response := httptest.NewRecorder()
+	NewRouter(db).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/assets?limit=10&offset=20", nil))
+	if response.Code != http.StatusOK || response.Body.String() != "[]" {
+		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestListAssetsRejectsInvalidPagination(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	response := httptest.NewRecorder()
+	NewRouter(nil).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/assets?offset=-1", nil))
+	if response.Code != http.StatusBadRequest || response.Body.String() != `{"error":"offset must be zero or greater"}` {
+		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
+	}
+}
+
 func TestCreatePersonInChargeGeneratesAnID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, mock, err := sqlmock.New()

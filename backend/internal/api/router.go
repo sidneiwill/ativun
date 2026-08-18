@@ -35,16 +35,16 @@ func NewRouter(db *sql.DB) *gin.Engine {
 	r.GET("/api/v1/health", health)
 
 	v1 := r.Group("/api/v1")
-	registerCRUD(v1, "/agencies", agencies, db)
-	registerCRUD(v1, "/units", units, db)
-	registerCRUD(v1, "/assets", assets, db)
+	registerCRUD(v1, "/agencies", agencies, db, list(agencies, db))
+	registerCRUD(v1, "/units", units, db, list(units, db))
+	registerCRUD(v1, "/assets", assets, db, listAssets(db, true))
 	v1.GET("/people-in-charge", list(peopleInCharge, db))
 	v1.POST("/people-in-charge", create(peopleInCharge, db))
 
-	v1.GET("/agencies/:id/assets", listAssets(db, "agency_id", "id"))
-	v1.GET("/units/:id/assets", listAssets(db, "unit_id", "id"))
-	v1.GET("/assets/inactive", listAssets(db, "is_active=false"))
-	v1.GET("/assets/active", listAssets(db, "is_active=true"))
+	v1.GET("/agencies/:id/assets", listAssets(db, false, "agency_id", "id"))
+	v1.GET("/units/:id/assets", listAssets(db, false, "unit_id", "id"))
+	v1.GET("/assets/inactive", listAssets(db, false, "is_active=false"))
+	v1.GET("/assets/active", listAssets(db, false, "is_active=true"))
 
 	// The current schema has no foreign keys joining these resources. Keeping the
 	// routes explicit avoids returning an incorrect unfiltered collection.
@@ -66,8 +66,8 @@ func relationshipUnavailable(c *gin.Context) {
 	c.JSON(http.StatusNotImplemented, gin.H{"error": "relationship is not represented by the current database schema"})
 }
 
-func registerCRUD(group *gin.RouterGroup, path string, r resource, db *sql.DB) {
-	group.GET(path, list(r, db))
+func registerCRUD(group *gin.RouterGroup, path string, r resource, db *sql.DB, listHandler gin.HandlerFunc) {
+	group.GET(path, listHandler)
 	group.POST(path, create(r, db))
 	group.GET(path+"/:id", get(r, db))
 	group.PUT(path+"/:id", update(r, db))
@@ -224,7 +224,7 @@ func requestValues(c *gin.Context, r resource) (map[string]any, error) {
 	return values, nil
 }
 
-func listAssets(db *sql.DB, fixed ...string) gin.HandlerFunc {
+func listAssets(db *sql.DB, offsetPagination bool, fixed ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		where, args := make([]string, 0, 6), make([]any, 0, 5)
 		for index := 0; index < len(fixed); index++ {
@@ -258,7 +258,15 @@ func listAssets(db *sql.DB, fixed ...string) gin.HandlerFunc {
 			query += " WHERE " + strings.Join(where, " AND ")
 		}
 		query += " ORDER BY " + assetSort(c.Query("sort")) + " " + sortOrder(c.Query("order"))
-		if page, limit, ok := pagination(c); ok {
+		if offsetPagination {
+			limit, offset, err := pagination(c)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				return
+			}
+			args = append(args, limit, offset)
+			query += " LIMIT $" + strconv.Itoa(len(args)-1) + " OFFSET $" + strconv.Itoa(len(args))
+		} else if page, limit, ok := legacyPagination(c); ok {
 			args = append(args, limit, (page-1)*limit)
 			query += " LIMIT $" + strconv.Itoa(len(args)-1) + " OFFSET $" + strconv.Itoa(len(args))
 		}
@@ -277,7 +285,19 @@ func listAssets(db *sql.DB, fixed ...string) gin.HandlerFunc {
 	}
 }
 
-func pagination(c *gin.Context) (int, int, bool) {
+func pagination(c *gin.Context) (int, int, error) {
+	limit, err := strconv.Atoi(c.DefaultQuery("limit", "100"))
+	if err != nil || limit < 1 || limit > 100 {
+		return 0, 0, fmt.Errorf("limit must be between 1 and 100")
+	}
+	offset, err := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	if err != nil || offset < 0 {
+		return 0, 0, fmt.Errorf("offset must be zero or greater")
+	}
+	return limit, offset, nil
+}
+
+func legacyPagination(c *gin.Context) (int, int, bool) {
 	pageText, limitText := c.Query("page"), c.Query("limit")
 	if pageText == "" && limitText == "" {
 		return 0, 0, false

@@ -99,8 +99,8 @@ components:
           - { name: person_in_charge_id, in: query, schema: { type: string, format: uuid } }
           - { name: condition, in: query, schema: { type: string } }
           - { name: inactive, in: query, schema: { type: boolean } }
-          - { name: page, in: query, schema: { type: integer, minimum: 1 } }
-          - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+          - { name: limit, in: query, description: Máximo de bens retornados (padrão 100), schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
+          - { name: offset, in: query, description: Quantidade de bens a ignorar (padrão 0), schema: { type: integer, minimum: 0, default: 0 } }
           - { name: sort, in: query, schema: { type: string, enum: [id, placa, nome, estado, data_aquisicao] } }
           - { name: order, in: query, schema: { type: string, enum: [asc, desc] } }
         responses: { '200': { $ref: '#/components/responses/AssetList' } }
